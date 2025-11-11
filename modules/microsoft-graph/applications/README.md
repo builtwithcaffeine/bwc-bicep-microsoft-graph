@@ -1,194 +1,203 @@
 # Microsoft Graph Application Module
 
-This Bicep module creates and configures comprehensive Azure AD application registrations using the Microsoft Graph Bicep extension v1.0. It provides enterprise-ready functionality for managing application identities with extensive configuration options.
+This module deploys an Azure AD / Entra ID Application using the Microsoft Graph Bicep provider (`Microsoft.Graph/applications@v1.0`). It was recently recreated and the interface simplified. This README reflects the current parameters and outputs of `main.bicep`.
 
 ## 📋 Overview
 
-This module provides a complete, enterprise-ready solution for creating Azure AD applications with extensive configuration options while following Bicep best practices. It supports all major application types including web apps, SPAs, mobile/desktop apps, and APIs based on the [Microsoft Graph applications resource type](https://learn.microsoft.com/en-us/graph/templates/bicep/reference/applications?view=graph-bicep-1.0).
+Focus areas:
+* Create an application registration with conditional sections for Web, SPA, Public Client and API configuration
+* Support delegated scopes, app roles, required resource access and pre-authorized applications
+* Manage optional claims, authentication behaviors, parental control and service principal lock configuration
+* Add certificate (key credential) and password credential metadata in a controlled manner
 
-## ✨ Features
+## ✨ Feature Summary
 
-- ✅ **Comprehensive Configuration**: Supports all Microsoft Graph application properties
-- ✅ **Multi-Platform Support**: Web, SPA, mobile/desktop, and API applications
-- ✅ **Security Features**: Authentication behaviors, parental controls, signature verification
-- ✅ **Enterprise Ready**: Verified publisher, service management, token encryption
-- ✅ **Developer Friendly**: Simplified parameter interface with smart defaults
-- ✅ **Flexible Authentication**: Multiple sign-in audiences and redirect URI types
-- ✅ **API Management**: OAuth2 scopes, pre-authorized applications, app roles
-- ✅ **Rich Metadata**: Application info URLs, logos, tags, and notes
-- ✅ **Credential Management**: Key and password credentials support
-- ✅ **Access Control**: Owner management and permissions configuration
+| Area | Supported |
+|------|-----------|
+| Web / SPA / Public Client redirect URIs | ✅ |
+| OAuth2 permission scopes & pre-authorized apps | ✅ |
+| App roles | ✅ |
+| Required resource access (API permissions) | ✅ |
+| Optional claims (access/id/saml2) | ✅ |
+| Authentication behaviors (block legacy, remove unverified email, require SP) | ✅ |
+| Request signature verification settings | ✅ |
+| Service principal lock configuration | ✅ |
+| Token encryption key reference | ✅ |
+| Certificate (keyCredentials) creation (single) | ✅ |
+| Password credential metadata (single) | ✅ |
+| Parental control settings | ✅ |
+| Tags, notes, owners append | ✅ |
+
+Excluded (for now): logo upload, verified publisher settings, multi-tenant branding.
 
 ## 🚀 Prerequisites
 
-Before using this module, ensure you have:
+* Bicep CLI / Azure CLI with Microsoft Graph provider enabled
+* Permission: `Application.ReadWrite.All` (or `Application.ReadWrite.OwnedBy` if creating owned apps) for create/update
+* For reading existing apps: `Application.Read.All`
 
-- **Azure CLI** or **Azure PowerShell** with Bicep CLI installed
-- **Microsoft Graph Bicep Extension** configured in your project
-- **Required permissions**: `Application.ReadWrite.All` or `Application.ReadWrite.OwnedBy`
+> Use least privilege; avoid granting `Directory.ReadWrite.All` unless required by broader automation.
 
-### Permission Requirements
+## 📖 Parameters (Current Schema)
 
-| Operation | Delegated (work/school) | Delegated (personal) | Application |
-|-----------|------------------------|---------------------|-------------|
-| Create/Update | Application.ReadWrite.All | Application.ReadWrite.All | Application.ReadWrite.OwnedBy, Application.ReadWrite.All |
-| Read existing | Application.Read.All | Application.Read.All | Application.Read.All |
+### Required
+| Name | Type | Description |
+|------|------|-------------|
+| `uniqueName` | string | Immutable alternate key for idempotent deployments (stable & unique). |
+| `displayName` | string | Friendly display name (<=256 chars). |
 
-## 📖 Parameters
+### General
+| Name | Type | Default | Description |
+|------|------|---------|-------------|
+| `applicationDescription` | string | `''` | Human readable description (<=1024 chars). |
+| `signInAudience` | string | `'AzureADMyOrg'` | One of: `AzureADMyOrg`, `AzureADMultipleOrgs`, `AzureADandPersonalMicrosoftAccount`, `PersonalMicrosoftAccount`. |
+| `defaultRedirectUri` | string | `''` | Legacy default redirect URI (prefer explicit platform arrays). |
+| `groupMembershipClaims` | string | `''` | `None`, `SecurityGroup`, `All` or empty for none. |
+| `tags` | array | `[]` | Custom classification tags. |
+| `ownerObjectIds` | array | `[]` | Object IDs of owners to append. |
+| `notes` | string | `''` | Internal management notes. |
 
-### Required Parameters
+### API Exposure & Consumption
+| Name | Type | Default | Description |
+|------|------|---------|-------------|
+| `identifierUris` | array | `[]` | App ID URIs when exposing an API (e.g. `api://my-app`). Must be globally unique. |
+| `oauth2PermissionScopes` | array | `[]` | Delegated permission scopes exposed by this API (each requires stable GUID `id`). |
+| `requestedAccessTokenVersion` | int | `2` | Access token format expected (1 or 2). |
+| `appRoles` | array | `[]` | Application & delegated roles (GUID `id` required). |
+| `preAuthorizedApplications` | array | `[]` | Client applications pre-authorized for specific delegated scope IDs. |
+| `requiredResourceAccess` | array | `[]` | Downstream API permissions required (scopes & roles per resourceAppId). |
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `displayName` | string | Display name for the application (max 256 characters) |
-| `uniqueName` | string | Immutable unique identifier for the application |
+### Platform Redirect URIs & Web Settings
+| Name | Type | Default | Description |
+|------|------|---------|-------------|
+| `webRedirectUris` | array | `[]` | Redirect URIs for confidential web app flows. |
+| `webHomePageUrl` | string | `''` | Web app home page URL. |
+| `webLogoutUrl` | string | `''` | Front-channel logout URL. |
+| `spaRedirectUris` | array | `[]` | Redirect URIs for SPA (auth code + PKCE). |
+| `publicClientRedirectUris` | array | `[]` | Redirect URIs for public/native clients. |
+| `isFallbackPublicClient` | bool | `false` | Fallback public client behavior when no redirect URIs specified. |
+| `implicitGrantEnableAccessTokenIssuance` | bool | `false` | Enable implicit flow access token issuance (legacy). |
+| `implicitGrantEnableIdTokenIssuance` | bool | `false` | Enable implicit flow ID token issuance (legacy). |
 
-### Core Configuration
+### Optional Claims
+| Name | Type | Default | Description |
+|------|------|---------|-------------|
+| `optionalClaimsAccessToken` | array | `[]` | Optional claim objects for access tokens. |
+| `optionalClaimsIdToken` | array | `[]` | Optional claim objects for ID tokens. |
+| `optionalClaimsSaml2Token` | array | `[]` | Optional claim objects for SAML tokens. |
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `description` | string | `''` | Free text description of the application (max 1024 characters) |
-| `signInAudience` | string | `'AzureADMyOrg'` | Microsoft accounts supported: `AzureADMyOrg`, `AzureADMultipleOrgs`, `AzureADandPersonalMicrosoftAccount`, `PersonalMicrosoftAccount` |
-| `isFallbackPublicClient` | bool | `false` | Whether this is a fallback public client (mobile/desktop) |
-| `isDeviceOnlyAuthSupported` | bool | `false` | Whether device-only authentication is supported |
-| `groupMembershipClaims` | string | `null` | Groups claim configuration: `None`, `SecurityGroup`, `All` |
+### Authentication Behaviors
+| Name | Type | Default | Description |
+|------|------|---------|-------------|
+| `blockAzureADGraphAccess` | bool | `false` | Blocks legacy Azure AD Graph access. |
+| `removeUnverifiedEmailClaim` | bool | `false` | Removes unverified email claim. |
+| `requireClientServicePrincipal` | bool | `false` | Requires client service principal for flows. |
 
-### Web Application Configuration
+### Request Signature Verification
+| Name | Type | Default | Description |
+|------|------|---------|-------------|
+| `requestSignatureRequireSignedRequests` | bool | `false` | Require signed auth requests. |
+| `requestSignatureAllowedWeakAlgorithm` | string | `''` | Allow weak algorithm (`rsaSha1` or `unknownFutureValue`). Empty for none. |
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `webRedirectUris` | array | `[]` | Web application redirect URIs for sign-in |
-| `homePageUrl` | string | `''` | Home page or landing page URL |
-| `logoutUrl` | string | `''` | Logout URL for front-channel, back-channel, or SAML logout |
-| `enableIdTokenIssuance` | bool | `false` | Enable ID token issuance via OAuth 2.0 implicit flow |
-| `enableAccessTokenIssuance` | bool | `false` | Enable access token issuance via OAuth 2.0 implicit flow |
+### Service Principal Lock Configuration
+| Name | Type | Default | Description |
+|------|------|---------|-------------|
+| `splcEnable` | bool | `false` | Enable service principal lock configuration. |
+| `splcLockAllProperties` | bool | `false` | Lock all sensitive properties. |
+| `splcLockCredentialsUsageSign` | bool | `false` | Lock credentials with usage `Sign`. |
+| `splcLockCredentialsUsageVerify` | bool | `false` | Lock credentials with usage `Verify`. |
+| `splcLockTokenEncryptionKeyId` | bool | `false` | Lock `tokenEncryptionKeyId` property. |
 
-### Single-Page Application (SPA) Configuration
+### Parental Control
+| Name | Type | Default | Description |
+|------|------|---------|-------------|
+| `parentalControlCountries` | array | `[]` | Two-letter ISO codes blocking minors. |
+| `parentalControlLegalAgeGroupRule` | string | `''` | e.g. `AllowDefault`, `BlockMinors`, `RequireConsentForMinors`. |
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `spaRedirectUris` | array | `[]` | SPA redirect URIs for authorization codes and access tokens |
+### Certificates & Credentials (single entry creation)
+| Name | Type | Default | Description |
+|------|------|---------|-------------|
+| `certificateDisplayName` | string | `''` | Display name for certificate credential. |
+| `certificateKeyBase64` | secure string | `''` | Base64 of public .cer (no private key). |
+| `certificateEndDateTime` | string | `''` | Expiration (ISO8601 UTC). |
+| `certificateStartDateTime` | string | `''` | Valid-from (ISO8601 UTC). |
+| `certificateKeyId` | string | `''` | GUID for certificate key credential. |
+| `certificateUsage` | string | `'Verify'` | `Verify` or `Sign`. |
+| `certificateType` | string | `'AsymmetricX509Cert'` | Credential type (typically `AsymmetricX509Cert`). |
+| `addPasswordCredential` | bool | `false` | Add password credential metadata. |
+| `passwordCredentialDisplayName` | secure string | `''` | Display name of password credential. |
+| `passwordCredentialEndDateTime` | secure string | `''` | Expiration (ISO8601 UTC). |
+| `passwordCredentialStartDateTime` | secure string | `''` | Valid-from (ISO8601 UTC). |
+| `passwordCredentialKeyId` | secure string | `''` | GUID for password credential. |
 
-### Public Client (Mobile/Desktop) Configuration
+### Misc Advanced
+| Name | Type | Default | Description |
+|------|------|---------|-------------|
+| `tokenEncryptionKeyId` | string | `''` | GUID keyId of existing keyCredentials entry used to encrypt tokens. |
+| `samlMetadataUrl` | string | `''` | SAML metadata URL (single tenant). |
+| `serviceManagementReference` | string | `''` | External service management system reference. |
+| `disabledByMicrosoftStatus` | string | `''` | Disabled status set by Microsoft (rare). |
+| `nativeAuthenticationApisEnabled` | string | `''` | Native authentication APIs setting (`none`, `all`). |
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `publicClientRedirectUris` | array | `[]` | Mobile/desktop redirect URIs (e.g., `msauth.{BUNDLEID}://auth` for iOS/macOS) |
+> Parameters removed in the recreation (previous docs referenced them): `acceptMappedClaims`, `isDeviceOnlyAuthSupported`, combined `optionalClaims` object, `applicationInfo` object. Replace with granular parameters above.
 
-### API Configuration
+### Object Schemas
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `identifierUris` | array | `[]` | App ID URIs - globally unique identifiers for the API |
-| `requestedAccessTokenVersion` | int | `2` | Access token version (1 or 2) |
-| `oauth2PermissionScopes` | array | `[]` | Delegated permissions (OAuth2 scopes) exposed by the API |
-| `preAuthorizedApplications` | array | `[]` | Client applications pre-authorized to access the API |
-| `acceptMappedClaims` | bool | `false` | Allow claims mapping without custom signing key |
-
-### App Roles Configuration
-
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `appRoles` | array | `[]` | Application roles for users, groups, or other applications |
-
-**App Role Object Schema:**
+**App Role Object:**
 ```bicep
 {
-  id: 'string'                    // GUID identifier
-  displayName: 'string'           // Display name
-  description: 'string'           // Role description
-  value: 'string'                 // Role value (max 120 chars)
-  allowedMemberTypes: ['User']    // ['User'], ['Application'], or both
-  isEnabled: bool                 // Whether role is enabled
+  id: 'guid'
+  displayName: 'string'
+  description: 'string'
+  value: 'string'
+  allowedMemberTypes: ['User', 'Application']
+  isEnabled: bool
 }
 ```
 
-### API Permissions Configuration
-
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `requiredResourceAccess` | array | `[]` | API permissions required by the application |
-
-**Required Resource Access Schema:**
+**Required Resource Access Object:**
 ```bicep
 {
-  resourceAppId: 'string'         // Target API's app ID (e.g., MS Graph: '00000003-0000-0000-c000-000000000000')
+  resourceAppId: 'string'
   resourceAccess: [
     {
-      id: 'string'                // Permission ID
-      type: 'Scope'               // 'Scope' for delegated, 'Role' for application permissions
+      id: 'guid'
+      type: 'Scope' | 'Role'
     }
   ]
 }
 ```
 
-### Security & Authentication
+### Optional Claim Object
+```bicep
+{
+  name: 'string'
+  essential: bool
+  additionalProperties: [ 'string' ] // optional
+}
+```
 
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `blockAzureADGraphAccess` | bool | `false` | Block access to Azure AD Graph API |
-| `removeUnverifiedEmailClaim` | bool | `false` | Remove unverified email claims |
-| `requireClientServicePrincipal` | bool | `false` | Require client service principal |
-| `isSignedRequestRequired` | bool | `false` | Require signed authentication requests |
-| `allowedWeakAlgorithms` | string | `null` | Weak algorithms allowed for signatures |
-
-### Credential Management
-
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `keyCredentials` | array | `[]` | X.509 certificate credentials |
-| `passwordCredentials` | array | `[]` | Password/secret credentials |
-| `tokenEncryptionKeyId` | string | `''` | Key ID for token encryption |
-
-### Application Information
-
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `marketingUrl` | string | `''` | Link to application's marketing page |
-| `privacyStatementUrl` | string | `''` | Link to privacy statement |
-| `supportUrl` | string | `''` | Link to support page |
-| `termsOfServiceUrl` | string | `''` | Link to terms of service |
-| `logo` | string | `''` | Base64-encoded logo data |
-
-### Metadata & Management
-
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `tags` | array | `[]` | Custom strings for categorization |
-| `notes` | string | `''` | Notes relevant for application management |
-| `serviceManagementReference` | string | `''` | Reference to service/asset management database |
-| `ownerIds` | array | `[]` | Object IDs of application owners |
-
-### Optional Claims Configuration
-
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `optionalClaims` | object | `{}` | Optional claims for access tokens, ID tokens, and SAML tokens |
-
-### Parental Controls
-
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `legalAgeGroupRule` | string | `'Allow'` | Legal age group rule: `Allow`, `RequireConsentForPrivacyServices`, `RequireConsentForMinors`, `RequireConsentForKids`, `BlockMinors` |
-| `countriesBlockedForMinors` | array | `[]` | ISO country codes where access is blocked for minors |
+### Service Principal Lock Configuration Object
+```bicep
+{
+  allProperties: bool
+  credentialsWithUsageSign: bool
+  credentialsWithUsageVerify: bool
+  isEnabled: bool
+  tokenEncryptionKeyId: bool
+}
+```
 
 ## 📤 Outputs
 
-| Output | Type | Description |
-|--------|------|-------------|
-| `resourceId` | string | The resource ID of the application |
-| `applicationId` | string | The application (client) ID |
-| `objectId` | string | The object ID of the application |
-| `displayName` | string | The display name of the application |
-| `uniqueName` | string | The unique name of the application |
-| `signInAudience` | string | The sign-in audience of the application |
-| `identifierUris` | array | The application identifier URIs |
-| `webConfiguration` | object | Web configuration including redirect URIs and homepage |
-| `spaConfiguration` | object | SPA configuration including redirect URIs |
-| `publicClientConfiguration` | object | Public client configuration including redirect URIs |
-| `apiConfiguration` | object | API configuration including OAuth2 permissions |
+| Name | Type | Description |
+|------|------|-------------|
+| `clientId` | string | Application (client) ID. |
+| `objectId` | string | Object ID of the application. |
+| `displayName` | string | Display name (echo). |
+| `uniqueName` | string | Alternate key value (echo). |
 
-## 💡 Usage Examples
+## 💡 Usage Examples (Updated)
 
 ### Basic Web Application
 
@@ -196,44 +205,30 @@ Before using this module, ensure you have:
 module webApp 'modules/microsoft-graph/applications/main.bicep' = {
   name: 'myWebApp'
   params: {
-    displayName: 'My Web Application'
     uniqueName: 'my-web-app-001'
-    description: 'A sample web application for demonstrations'
+    displayName: 'My Web Application'
+    applicationDescription: 'Sample web application'
     signInAudience: 'AzureADMyOrg'
-    
-    // Web configuration
     webRedirectUris: [
       'https://myapp.azurewebsites.net/signin-oidc'
       'https://localhost:5001/signin-oidc'
     ]
-    homePageUrl: 'https://myapp.azurewebsites.net'
-    logoutUrl: 'https://myapp.azurewebsites.net/signout-oidc'
-    
-    // Token configuration
-    enableIdTokenIssuance: true
+    webHomePageUrl: 'https://myapp.azurewebsites.net'
+    webLogoutUrl: 'https://myapp.azurewebsites.net/signout-oidc'
+    implicitGrantEnableIdTokenIssuance: true
     requestedAccessTokenVersion: 2
-    
-    // Required permissions
     requiredResourceAccess: [
       {
-        resourceAppId: '00000003-0000-0000-c000-000000000000' // Microsoft Graph
+        resourceAppId: '00000003-0000-0000-c000-000000000000'
         resourceAccess: [
           {
-            id: 'e1fe6dd8-ba31-4d61-89e7-88639da4683d' // User.Read
+            id: 'e1fe6dd8-ba31-4d61-89e7-88639da4683d'
             type: 'Scope'
           }
         ]
       }
     ]
-    
-    // Application info
-    marketingUrl: 'https://mycompany.com/products/myapp'
-    privacyStatementUrl: 'https://mycompany.com/privacy'
-    supportUrl: 'https://support.mycompany.com'
-    termsOfServiceUrl: 'https://mycompany.com/terms'
-    
-    // Metadata
-    tags: ['web-app', 'production', 'public-facing']
+    tags: ['web-app', 'production']
     notes: 'Main customer-facing web application'
   }
 }
@@ -245,37 +240,24 @@ module webApp 'modules/microsoft-graph/applications/main.bicep' = {
 module spaApp 'modules/microsoft-graph/applications/main.bicep' = {
   name: 'mySpaApp'
   params: {
-    displayName: 'My React SPA'
     uniqueName: 'my-react-spa-001'
-    description: 'React single-page application'
+    displayName: 'My React SPA'
+    applicationDescription: 'React single-page application'
     signInAudience: 'AzureADMyOrg'
-    
-    // SPA configuration
     spaRedirectUris: [
       'https://myspa.azurewebsites.net/auth/callback'
       'http://localhost:3000/auth/callback'
     ]
-    
-    // Token configuration for SPA
     requestedAccessTokenVersion: 2
-    
-    // API permissions for SPA
     requiredResourceAccess: [
       {
-        resourceAppId: '00000003-0000-0000-c000-000000000000' // Microsoft Graph
+        resourceAppId: '00000003-0000-0000-c000-000000000000'
         resourceAccess: [
-          {
-            id: 'e1fe6dd8-ba31-4d61-89e7-88639da4683d' // User.Read
-            type: 'Scope'
-          }
-          {
-            id: '37f7f235-527c-4136-accd-4a02d197296e' // User.ReadBasic.All
-            type: 'Scope'
-          }
+          { id: 'e1fe6dd8-ba31-4d61-89e7-88639da4683d', type: 'Scope' }
+          { id: '37f7f235-527c-4136-accd-4a02d197296e', type: 'Scope' }
         ]
       }
     ]
-    
     tags: ['spa', 'react', 'frontend']
   }
 }
@@ -287,15 +269,11 @@ module spaApp 'modules/microsoft-graph/applications/main.bicep' = {
 module apiApp 'modules/microsoft-graph/applications/main.bicep' = {
   name: 'myApiApp'
   params: {
-    displayName: 'My Web API'
     uniqueName: 'my-web-api-001'
-    description: 'Backend API for business operations'
+    displayName: 'My Web API'
+    applicationDescription: 'Backend API for business operations'
     signInAudience: 'AzureADMyOrg'
-    
-    // API identifier
     identifierUris: ['api://my-web-api-001']
-    
-    // Expose OAuth2 scopes
     oauth2PermissionScopes: [
       {
         id: '12345678-1234-1234-1234-123456789012'
@@ -318,8 +296,6 @@ module apiApp 'modules/microsoft-graph/applications/main.bicep' = {
         isEnabled: true
       }
     ]
-    
-    // Define app roles
     appRoles: [
       {
         id: 'abcdef12-3456-7890-abcd-ef1234567890'
@@ -338,11 +314,7 @@ module apiApp 'modules/microsoft-graph/applications/main.bicep' = {
         isEnabled: true
       }
     ]
-    
-    // Token version for API
     requestedAccessTokenVersion: 2
-    acceptMappedClaims: false
-    
     tags: ['api', 'backend', 'business-logic']
   }
 }
@@ -354,35 +326,24 @@ module apiApp 'modules/microsoft-graph/applications/main.bicep' = {
 module mobileApp 'modules/microsoft-graph/applications/main.bicep' = {
   name: 'myMobileApp'
   params: {
-    displayName: 'My Mobile App'
     uniqueName: 'my-mobile-app-001'
-    description: 'iOS and Android mobile application'
+    displayName: 'My Mobile App'
+    applicationDescription: 'iOS and Android mobile application'
     signInAudience: 'AzureADMyOrg'
-    
-    // Public client configuration
     isFallbackPublicClient: true
     publicClientRedirectUris: [
-      'msauth.com.mycompany.mymobileapp://auth'  // iOS
-      'msauth://com.mycompany.mymobileapp/signature'  // Android
+      'msauth.com.mycompany.mymobileapp://auth'
+      'msauth://com.mycompany.mymobileapp/signature'
     ]
-    
-    // Required permissions for mobile
     requiredResourceAccess: [
       {
-        resourceAppId: '00000003-0000-0000-c000-000000000000' // Microsoft Graph
+        resourceAppId: '00000003-0000-0000-c000-000000000000'
         resourceAccess: [
-          {
-            id: 'e1fe6dd8-ba31-4d61-89e7-88639da4683d' // User.Read
-            type: 'Scope'
-          }
-          {
-            id: '37f7f235-527c-4136-accd-4a02d197296e' // User.ReadBasic.All
-            type: 'Scope'
-          }
+          { id: 'e1fe6dd8-ba31-4d61-89e7-88639da4683d', type: 'Scope' }
+          { id: '37f7f235-527c-4136-accd-4a02d197296e', type: 'Scope' }
         ]
       }
     ]
-    
     tags: ['mobile', 'ios', 'android', 'public-client']
   }
 }
@@ -394,27 +355,27 @@ module mobileApp 'modules/microsoft-graph/applications/main.bicep' = {
 module enterpriseApp 'modules/microsoft-graph/applications/main.bicep' = {
   name: 'myEnterpriseApp'
   params: {
-    displayName: 'Enterprise Business App'
     uniqueName: 'enterprise-business-app-001'
-    description: 'Critical business application with enhanced security'
+    displayName: 'Enterprise Business App'
+    applicationDescription: 'Critical business application with enhanced security'
     signInAudience: 'AzureADMyOrg'
-    
+
     // Web configuration
     webRedirectUris: [
       'https://enterprise.contoso.com/signin-oidc'
     ]
     homePageUrl: 'https://enterprise.contoso.com'
     logoutUrl: 'https://enterprise.contoso.com/signout-oidc'
-    
+
     // Enhanced security settings
     blockAzureADGraphAccess: true
     removeUnverifiedEmailClaim: true
     requireClientServicePrincipal: true
     isSignedRequestRequired: true
-    
+
     // Group membership claims
     groupMembershipClaims: 'SecurityGroup'
-    
+
     // Required permissions with application permissions
     requiredResourceAccess: [
       {
@@ -431,7 +392,7 @@ module enterpriseApp 'modules/microsoft-graph/applications/main.bicep' = {
         ]
       }
     ]
-    
+
     // Optional claims
     optionalClaims: {
       accessToken: [
@@ -451,13 +412,13 @@ module enterpriseApp 'modules/microsoft-graph/applications/main.bicep' = {
         }
       ]
     }
-    
+
     // Application information
     marketingUrl: 'https://contoso.com/products/enterprise-app'
     privacyStatementUrl: 'https://contoso.com/privacy'
     supportUrl: 'https://support.contoso.com/enterprise-app'
     termsOfServiceUrl: 'https://contoso.com/terms'
-    
+
     // Enterprise metadata
     tags: ['enterprise', 'critical', 'security-enhanced', 'line-of-business']
     notes: 'Critical enterprise application requiring enhanced security measures'
@@ -476,7 +437,7 @@ module multiPlatformApp 'modules/microsoft-graph/applications/main.bicep' = {
     uniqueName: 'multi-platform-app-001'
     description: 'Application supporting web, SPA, and mobile platforms'
     signInAudience: 'AzureADMultipleOrgs'
-    
+
     // Web platform
     webRedirectUris: [
       'https://multiapp.azurewebsites.net/signin-oidc'
@@ -484,21 +445,21 @@ module multiPlatformApp 'modules/microsoft-graph/applications/main.bicep' = {
     homePageUrl: 'https://multiapp.azurewebsites.net'
     logoutUrl: 'https://multiapp.azurewebsites.net/signout-oidc'
     enableIdTokenIssuance: true
-    
+
     // SPA platform
     spaRedirectUris: [
       'https://multiapp.azurewebsites.net/spa/auth/callback'
     ]
-    
+
     // Mobile platform
     publicClientRedirectUris: [
       'msauth.com.contoso.multiapp://auth'
     ]
     isFallbackPublicClient: true
-    
+
     // Token configuration
     requestedAccessTokenVersion: 2
-    
+
     // Comprehensive permissions
     requiredResourceAccess: [
       {
@@ -515,7 +476,7 @@ module multiPlatformApp 'modules/microsoft-graph/applications/main.bicep' = {
         ]
       }
     ]
-    
+
     tags: ['multi-platform', 'web', 'spa', 'mobile']
   }
 }

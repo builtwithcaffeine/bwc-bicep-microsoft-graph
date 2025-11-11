@@ -1,59 +1,53 @@
-# Microsoft Graph Federated Identity Credentials Module
+# Microsoft Graph Federated Identity Credential Module
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Bicep Version](https://img.shields.io/badge/Bicep-v0.24+-blue.svg)](https://github.com/Azure/bicep)
-[![Microsoft Graph](https://img.shields.io/badge/Microsoft%20Graph-v1.0-green.svg)](https://docs.microsoft.com/en-us/graph/)
+> Updated: Module was recreated. It now ALWAYS creates an Azure AD / Entra ID application registration and attaches ONE federated identity credential as a child resource (`Microsoft.Graph/applications/federatedIdentityCredentials@v1.0`). Previous version accepted an existing `applicationId`; that parameter has been removed.
 
-> **Enterprise Bicep module for configuring Federated Identity Credentials in Azure AD applications using Microsoft Graph Bicep extension v1.0**
+## � Overview
 
-## 🚀 Overview
+This module provisions:
+1. An application registration (`Microsoft.Graph/applications@v1.0`) using `applicationDisplayName` and `applicationUniqueName`.
+2. A single federated identity credential child resource with the supplied issuer, subject, audiences and optional description.
 
-This enterprise-grade Bicep module provides comprehensive configuration capabilities for **Federated Identity Credentials** in Azure Active Directory applications. It enables secure, passwordless authentication for external systems using **OpenID Connect (OIDC)** federation, eliminating the need for application secrets and certificates.
+Use the module multiple times to create separate application identities for distinct CI/CD pipelines or workload identities. (If you need multiple credentials on the SAME application, create an enhancement module variant; see "Future Enhancements" below.)
 
-### Key Features
+## ✨ Feature Summary
 
-- ✅ **Passwordless Authentication**: Eliminate secrets and certificates with OIDC federation
-- ✅ **Multiple Provider Support**: GitHub Actions, Azure DevOps, AWS IAM, Google Cloud, GitLab
-- ✅ **Enterprise Security**: Zero-trust authentication patterns and secure CI/CD workflows
-- ✅ **Workload Identity**: Support for Azure Kubernetes Service (AKS) workload identity
-- ✅ **Multi-Environment**: Development, staging, and production environment patterns
-- ✅ **Comprehensive Validation**: Parameter validation and security best practices
-- ✅ **Rich Documentation**: Extensive examples and troubleshooting guidance
+| Capability | Supported |
+|------------|----------|
+| Create application registration | ✅ |
+| Attach one federated identity credential | ✅ |
+| GitHub / Azure DevOps / AKS / AWS / GCP / GitLab subject patterns | ✅ |
+| Multiple audiences list | ✅ |
+| Optional description | ✅ |
+| Idempotent via `uniqueName` | ✅ |
 
-### Use Cases
+Excluded (current design): Multiple federated credentials per application invocation, existing application reference parameter, automatic provider pattern validation.
 
-- **CI/CD Pipelines**: Secure authentication for GitHub Actions, Azure DevOps, and other CI/CD systems
-- **Multi-Cloud Integration**: Federated access between Azure, AWS, and Google Cloud Platform
-- **Kubernetes Workloads**: AKS workload identity for pod-level authentication
-- **Third-Party Applications**: External application integration without credential management
-- **Microservices Architecture**: Service-to-service authentication in distributed systems
+## � Prerequisites
 
-## 📋 Prerequisites
-
-- Azure subscription with appropriate permissions
-- Microsoft Graph Bicep extension v1.0 or later
-- Azure CLI 2.50+ or Azure PowerShell 10.0+
-- **Parent Azure AD Application** (must exist - this module creates credentials for existing applications)
+* Azure CLI (with Bicep) or Bicep CLI ≥ 0.20.
+* Microsoft Graph Bicep provider enabled.
+* Permission: `Application.ReadWrite.All` (or `Application.ReadWrite.OwnedBy` if sufficient) to create application + credential.
+* Access to external OIDC provider (GitHub, Azure DevOps, etc.) for obtaining issuer & subject formats.
 
 ## 🔧 Parameters
 
-### Required Parameters
+### Required
+| Name | Type | Description |
+|------|------|-------------|
+| `applicationDisplayName` | string | Display name for the application registration. |
+| `applicationUniqueName` | string | Immutable unique name (alternate key) for idempotent deployments. |
+| `federatedCredentialAudiences` | array | Accepted audiences (e.g. `['api://AzureADTokenExchange']`). |
+| `federatedCredentialIssuer` | string | OIDC issuer URL. |
+| `federatedCredentialSubject` | string | Subject claim pattern (provider specific). |
+| `federatedCredentialName` | string | Logical name of the federated identity credential resource. |
 
-| Parameter | Type | Description | Examples |
-|-----------|------|-------------|----------|
-| `applicationId` | `string` | **Resource ID of the existing Azure AD application** | From parent application module |
-| `name` | `string` | **Unique name for the federated identity credential** | `github-main-branch`, `azdo-prod-deploy` |
-| `issuer` | `string` | **OIDC issuer URL of the external identity provider** | See [Common Issuers](#common-issuers) |
-| `subject` | `string` | **Subject claim pattern from incoming tokens** | See [Subject Patterns](#subject-patterns) |
-| `audiences` | `array` | **List of valid audiences for token validation** | `['api://AzureADTokenExchange']` |
+### Optional
+| Name | Type | Default | Description |
+|------|------|---------|-------------|
+| `federatedCredentialDescription` | string | `''` | Human-readable description / purpose. |
 
-### Optional Parameters
-
-| Parameter | Type | Default | Description |
-|-----------|------|---------|-------------|
-| `credentialDescription` | `string` | `''` | Human-readable description of the credential's purpose |
-
-### Common Issuers
+### Common Issuers (Reference)
 
 | Provider | Issuer URL | Use Case |
 |----------|------------|----------|
@@ -64,119 +58,103 @@ This enterprise-grade Bicep module provides comprehensive configuration capabili
 | **GitLab** | `https://gitlab.com` | GitLab CI/CD |
 | **AKS Workload Identity** | `https://oidc.prod-aks.azure.com/{tenant_id}` | Kubernetes workloads |
 
-### Subject Patterns
+### Subject Pattern Examples
 
-#### GitHub Actions Patterns
-```javascript
-// Branch-specific access
-"repo:owner/repository:ref:refs/heads/main"
-"repo:owner/repository:ref:refs/heads/develop"
-
-// Environment-specific access
-"repo:owner/repository:environment:production"
-"repo:owner/repository:environment:staging"
-
-// Pull request access
-"repo:owner/repository:pull_request"
-
-// Tag-based deployment
-"repo:owner/repository:ref:refs/tags/v*"
-
-// Multiple branch pattern (requires wildcards in some systems)
-"repo:owner/repository:ref:refs/heads/*"
+GitHub Actions:
 ```
-
-#### Azure DevOps Patterns
-```javascript
-// Service connection pattern
-"sc://organization/project/serviceconnection"
-
-// Build pipeline pattern
-"build://organization/project/pipeline"
-
-// Environment-specific pipeline
-"sc://myorg/myproject/prod-deployment"
+repo:owner/repo:ref:refs/heads/main
+repo:owner/repo:environment:production
+repo:owner/repo:pull_request
+repo:owner/repo:ref:refs/tags/v*
 ```
-
-#### AKS Workload Identity Patterns
-```javascript
-// Specific namespace and service account
-"system:serviceaccount:namespace:serviceaccount-name"
-
-// Multiple environments
-"system:serviceaccount:production:app-serviceaccount"
-"system:serviceaccount:staging:app-serviceaccount"
+Azure DevOps:
+```
+sc://organization/project/serviceconnection
+build://organization/project/pipeline-name
+```
+AKS Workload Identity:
+```
+system:serviceaccount:namespace:serviceaccount-name
+```
+GitLab:
+```
+project_path:group/project:ref_type:branch:ref:main
+```
+AWS (GitHub via IAM OIDC provider):
+```
+repo:owner/repo:ref:refs/heads/main
+```
+GCP Workload Identity (example subject forms vary):
+```
+serviceAccount:svc-account@project.iam.gserviceaccount.com
 ```
 
 ## 📤 Outputs
 
-| Output | Type | Description |
-|--------|------|-------------|
-| `resourceId` | `string` | Full resource ID of the federated identity credential |
-| `name` | `string` | Name of the credential |
-| `issuer` | `string` | Configured issuer URL |
-| `subject` | `string` | Configured subject pattern |
-| `audiences` | `array` | List of valid audiences |
-| `credentialDescription` | `string` | Description of the credential |
+| Name | Type | Description |
+|------|------|-------------|
+| `applicationObjectId` | string | Object ID of created application registration. |
+| `federatedIdentityCredentialName` | string | Name of the federated identity credential. |
 
 ## 🎯 Usage Examples
 
-### Example 1: GitHub Actions CI/CD
+### Example 1: GitHub Actions (main branch)
 
 ```bicep
-// Deploy federated identity for GitHub Actions main branch
 module githubMainCredential '../main.bicep' = {
-  name: 'github-main-branch-credential'
+  name: 'github-main-credential'
   params: {
-    applicationId: myApplication.outputs.resourceId
-    name: 'github-main-branch'
-    issuer: 'https://token.actions.githubusercontent.com'
-    subject: 'repo:myorganization/myrepository:ref:refs/heads/main'
-    audiences: ['api://AzureADTokenExchange']
-    credentialDescription: 'GitHub Actions authentication for main branch deployments to production'
+    applicationDisplayName: 'MyApp-GitHub-Main'
+    applicationUniqueName: 'myapp-github-main'
+    federatedCredentialName: 'github-main-branch'
+    federatedCredentialIssuer: 'https://token.actions.githubusercontent.com'
+    federatedCredentialSubject: 'repo:myorg/myrepo:ref:refs/heads/main'
+    federatedCredentialAudiences: ['api://AzureADTokenExchange']
+    federatedCredentialDescription: 'GitHub Actions OIDC for main branch'
   }
 }
 
-// Deploy federated identity for GitHub Actions develop branch
 module githubDevCredential '../main.bicep' = {
-  name: 'github-dev-branch-credential'
+  name: 'github-develop-credential'
   params: {
-    applicationId: myApplication.outputs.resourceId
-    name: 'github-develop-branch'
-    issuer: 'https://token.actions.githubusercontent.com'
-    subject: 'repo:myorganization/myrepository:ref:refs/heads/develop'
-    audiences: ['api://AzureADTokenExchange']
-    credentialDescription: 'GitHub Actions authentication for develop branch deployments to staging'
+    applicationDisplayName: 'MyApp-GitHub-Develop'
+    applicationUniqueName: 'myapp-github-develop'
+    federatedCredentialName: 'github-develop-branch'
+    federatedCredentialIssuer: 'https://token.actions.githubusercontent.com'
+    federatedCredentialSubject: 'repo:myorg/myrepo:ref:refs/heads/develop'
+    federatedCredentialAudiences: ['api://AzureADTokenExchange']
+    federatedCredentialDescription: 'GitHub Actions OIDC for develop branch'
   }
 }
 ```
 
-### Example 2: Multi-Environment Azure DevOps
+### Example 2: Azure DevOps Service Connections
 
 ```bicep
 // Production environment credential
 module azdoProdCredential '../main.bicep' = {
   name: 'azdo-production-credential'
   params: {
-    applicationId: productionApp.outputs.resourceId
-    name: 'azdo-production-deployment'
-    issuer: 'https://vstoken.dev.azure.com/myorganization'
-    subject: 'sc://myorganization/myproject/production-serviceconnection'
-    audiences: ['api://AzureADTokenExchange']
-    credentialDescription: 'Azure DevOps service connection for production environment deployments'
+    applicationDisplayName: 'MyApp-AzDO-Prod'
+    applicationUniqueName: 'myapp-azdo-prod'
+    federatedCredentialName: 'azdo-production-deployment'
+    federatedCredentialIssuer: 'https://vstoken.dev.azure.com/myorganization'
+    federatedCredentialSubject: 'sc://myorganization/myproject/production-serviceconnection'
+    federatedCredentialAudiences: ['api://AzureADTokenExchange']
+    federatedCredentialDescription: 'Azure DevOps production service connection'
   }
 }
 
-// Staging environment credential
 module azdoStagingCredential '../main.bicep' = {
   name: 'azdo-staging-credential'
   params: {
-    applicationId: stagingApp.outputs.resourceId
-    name: 'azdo-staging-deployment'
-    issuer: 'https://vstoken.dev.azure.com/myorganization'
-    subject: 'sc://myorganization/myproject/staging-serviceconnection'
-    audiences: ['api://AzureADTokenExchange']
-    credentialDescription: 'Azure DevOps service connection for staging environment deployments'
+    applicationDisplayName: 'MyApp-AzDO-Staging'
+    applicationUniqueName: 'myapp-azdo-staging'
+    federatedCredentialName: 'azdo-staging-deployment'
+    federatedCredentialIssuer: 'https://vstoken.dev.azure.com/myorganization'
+    federatedCredentialSubject: 'sc://myorganization/myproject/staging-serviceconnection'
+    federatedCredentialAudiences: ['api://AzureADTokenExchange']
+    federatedCredentialDescription: 'Azure DevOps staging service connection'
   }
 }
 ```
@@ -188,37 +166,36 @@ module azdoStagingCredential '../main.bicep' = {
 module aksWorkloadCredential '../main.bicep' = {
   name: 'aks-workload-identity'
   params: {
-    applicationId: aksApplication.outputs.resourceId
-    name: 'aks-production-workload'
-    issuer: 'https://oidc.prod-aks.azure.com/${tenant().tenantId}'
-    subject: 'system:serviceaccount:production:backend-service'
-    audiences: ['api://AzureADTokenExchange']
-    credentialDescription: 'AKS workload identity for backend service in production namespace'
+    applicationDisplayName: 'MyApp-AKS-Prod'
+    applicationUniqueName: 'myapp-aks-prod'
+    federatedCredentialName: 'aks-production-workload'
+    federatedCredentialIssuer: 'https://oidc.prod-aks.azure.com/${tenant().tenantId}'
+    federatedCredentialSubject: 'system:serviceaccount:production:backend-service'
+    federatedCredentialAudiences: ['api://AzureADTokenExchange']
+    federatedCredentialDescription: 'AKS workload identity for backend service (prod)'
   }
 }
 ```
 
-### Example 4: Multi-Cloud Federation (AWS Integration)
+### Example 4: AWS Federation
 
 ```bicep
 // AWS cross-cloud federation
 module awsFederationCredential '../main.bicep' = {
-  name: 'aws-cross-cloud-credential'
+  name: 'aws-federation-credential'
   params: {
-    applicationId: crossCloudApp.outputs.resourceId
-    name: 'aws-github-federation'
-    issuer: 'arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com'
-    subject: 'repo:myorganization/aws-integration:ref:refs/heads/main'
-    audiences: [
-      'sts.amazonaws.com'
-      'api://AzureADTokenExchange'
-    ]
-    credentialDescription: 'Cross-cloud federation between Azure and AWS via GitHub Actions'
+    applicationDisplayName: 'MyApp-AWS'
+    applicationUniqueName: 'myapp-aws'
+    federatedCredentialName: 'aws-github-federation'
+    federatedCredentialIssuer: 'arn:aws:iam::123456789012:oidc-provider/token.actions.githubusercontent.com'
+    federatedCredentialSubject: 'repo:myorganization/aws-integration:ref:refs/heads/main'
+    federatedCredentialAudiences: [ 'sts.amazonaws.com', 'api://AzureADTokenExchange' ]
+    federatedCredentialDescription: 'Cross-cloud federation Azure ↔ AWS'
   }
 }
 ```
 
-### Example 5: Environment-Specific GitHub Actions
+### Example 5: Environment-Specific GitHub
 
 ```bicep
 // Array of environments for dynamic deployment
@@ -244,51 +221,54 @@ var environments = [
 module environmentCredentials '../main.bicep' = [for env in environments: {
   name: 'github-${env.name}-credential'
   params: {
-    applicationId: applications[env.name].outputs.resourceId
-    name: 'github-${env.name}-${env.branch}'
-    issuer: 'https://token.actions.githubusercontent.com'
-    subject: 'repo:myorganization/myrepository:ref:refs/heads/${env.branch}'
-    audiences: ['api://AzureADTokenExchange']
-    credentialDescription: '${env.description} - GitHub Actions authentication'
+    applicationDisplayName: 'MyApp-GitHub-${env.name}'
+    applicationUniqueName: 'myapp-github-${env.name}'
+    federatedCredentialName: 'github-${env.name}-${env.branch}'
+    federatedCredentialIssuer: 'https://token.actions.githubusercontent.com'
+    federatedCredentialSubject: 'repo:myorganization/myrepository:ref:refs/heads/${env.branch}'
+    federatedCredentialAudiences: ['api://AzureADTokenExchange']
+    federatedCredentialDescription: '${env.description} - GitHub Actions auth'
   }
 }]
 ```
 
-### Example 6: GitLab CI/CD Integration
+### Example 6: GitLab CI/CD
 
 ```bicep
 // GitLab CI/CD federated identity
 module gitlabCredential '../main.bicep' = {
-  name: 'gitlab-cicd-credential'
+  name: 'gitlab-main-credential'
   params: {
-    applicationId: gitlabApp.outputs.resourceId
-    name: 'gitlab-main-branch'
-    issuer: 'https://gitlab.com'
-    subject: 'project_path:mygroup/myproject:ref_type:branch:ref:main'
-    audiences: ['api://AzureADTokenExchange']
-    credentialDescription: 'GitLab CI/CD authentication for main branch deployments'
+    applicationDisplayName: 'MyApp-GitLab'
+    applicationUniqueName: 'myapp-gitlab-main'
+    federatedCredentialName: 'gitlab-main-branch'
+    federatedCredentialIssuer: 'https://gitlab.com'
+    federatedCredentialSubject: 'project_path:mygroup/myproject:ref_type:branch:ref:main'
+    federatedCredentialAudiences: ['api://AzureADTokenExchange']
+    federatedCredentialDescription: 'GitLab CI/CD main branch'
   }
 }
 ```
 
-### Example 7: Pull Request Validation
+### Example 7: Pull Request Validation (GitHub)
 
 ```bicep
 // GitHub Actions pull request validation
 module githubPRCredential '../main.bicep' = {
-  name: 'github-pr-validation'
+  name: 'github-pr-credential'
   params: {
-    applicationId: validationApp.outputs.resourceId
-    name: 'github-pull-request'
-    issuer: 'https://token.actions.githubusercontent.com'
-    subject: 'repo:myorganization/myrepository:pull_request'
-    audiences: ['api://AzureADTokenExchange']
-    credentialDescription: 'GitHub Actions authentication for pull request validation and testing'
+    applicationDisplayName: 'MyApp-GitHub-PR'
+    applicationUniqueName: 'myapp-github-pr'
+    federatedCredentialName: 'github-pull-request'
+    federatedCredentialIssuer: 'https://token.actions.githubusercontent.com'
+    federatedCredentialSubject: 'repo:myorganization/myrepository:pull_request'
+    federatedCredentialAudiences: ['api://AzureADTokenExchange']
+    federatedCredentialDescription: 'GitHub Actions pull request validation'
   }
 }
 ```
 
-### Example 8: Conditional Deployment by Environment
+### Example 8: Conditional Production Credential
 
 ```bicep
 @allowed(['development', 'staging', 'production'])
@@ -298,17 +278,18 @@ param environmentType string
 module conditionalCredential '../main.bicep' = if (environmentType == 'production') {
   name: 'production-only-credential'
   params: {
-    applicationId: productionApp.outputs.resourceId
-    name: 'production-secure-deployment'
-    issuer: 'https://token.actions.githubusercontent.com'
-    subject: 'repo:myorganization/myrepository:environment:production'
-    audiences: ['api://AzureADTokenExchange']
-    credentialDescription: 'Production-only deployment credential with enhanced security'
+    applicationDisplayName: 'MyApp-GitHub-Prod'
+    applicationUniqueName: 'myapp-github-prod-secure'
+    federatedCredentialName: 'github-production-env'
+    federatedCredentialIssuer: 'https://token.actions.githubusercontent.com'
+    federatedCredentialSubject: 'repo:myorganization/myrepository:environment:production'
+    federatedCredentialAudiences: ['api://AzureADTokenExchange']
+    federatedCredentialDescription: 'Production-only environment credential'
   }
 }
 ```
 
-## 🏢 Enterprise Patterns
+## 🏢 Enterprise Patterns (Revised)
 
 ### Pattern 1: Team-Based Access Control
 
@@ -317,12 +298,13 @@ module conditionalCredential '../main.bicep' = if (environmentType == 'productio
 module devTeamCredential '../main.bicep' = {
   name: 'dev-team-access'
   params: {
-    applicationId: devApplication.outputs.resourceId
-    name: 'dev-team-github'
-    issuer: 'https://token.actions.githubusercontent.com'
-    subject: 'repo:enterprise/dev-services:ref:refs/heads/develop'
-    audiences: ['api://AzureADTokenExchange']
-    credentialDescription: 'Development team access for feature development and testing'
+    applicationDisplayName: 'Enterprise-Dev-Team'
+    applicationUniqueName: 'enterprise-dev-team'
+    federatedCredentialName: 'dev-team-github'
+    federatedCredentialIssuer: 'https://token.actions.githubusercontent.com'
+    federatedCredentialSubject: 'repo:enterprise/dev-services:ref:refs/heads/develop'
+    federatedCredentialAudiences: ['api://AzureADTokenExchange']
+    federatedCredentialDescription: 'Development team feature deployments'
   }
 }
 
@@ -330,17 +312,18 @@ module devTeamCredential '../main.bicep' = {
 module opsTeamCredential '../main.bicep' = {
   name: 'ops-team-access'
   params: {
-    applicationId: opsApplication.outputs.resourceId
-    name: 'ops-team-deployment'
-    issuer: 'https://token.actions.githubusercontent.com'
-    subject: 'repo:enterprise/ops-infrastructure:ref:refs/heads/main'
-    audiences: ['api://AzureADTokenExchange']
-    credentialDescription: 'Operations team access for infrastructure management and deployments'
+    applicationDisplayName: 'Enterprise-Ops-Team'
+    applicationUniqueName: 'enterprise-ops-team'
+    federatedCredentialName: 'ops-team-deployment'
+    federatedCredentialIssuer: 'https://token.actions.githubusercontent.com'
+    federatedCredentialSubject: 'repo:enterprise/ops-infrastructure:ref:refs/heads/main'
+    federatedCredentialAudiences: ['api://AzureADTokenExchange']
+    federatedCredentialDescription: 'Operations team infrastructure deployments'
   }
 }
 ```
 
-### Pattern 2: Microservices Architecture
+### Pattern 2: Microservices (One App per Service)
 
 ```bicep
 // Individual service credentials
@@ -354,17 +337,18 @@ var services = [
 module serviceCredentials '../main.bicep' = [for service in services: {
   name: '${service}-credential'
   params: {
-    applicationId: serviceApplications[service].outputs.resourceId
-    name: '${service}-github-deployment'
-    issuer: 'https://token.actions.githubusercontent.com'
-    subject: 'repo:enterprise/${service}:ref:refs/heads/main'
-    audiences: ['api://AzureADTokenExchange']
-    credentialDescription: 'Federated identity for ${service} microservice deployment and authentication'
+    applicationDisplayName: 'Enterprise-${service}'
+    applicationUniqueName: 'enterprise-${service}'
+    federatedCredentialName: '${service}-github-deployment'
+    federatedCredentialIssuer: 'https://token.actions.githubusercontent.com'
+    federatedCredentialSubject: 'repo:enterprise/${service}:ref:refs/heads/main'
+    federatedCredentialAudiences: ['api://AzureADTokenExchange']
+    federatedCredentialDescription: 'Federated identity for ${service} microservice'
   }
 }]
 ```
 
-### Pattern 3: Multi-Tenant SaaS Application
+### Pattern 3: Multi-Tenant SaaS (Per Tenant Application)
 
 ```bicep
 // Tenant-specific credentials
@@ -375,7 +359,7 @@ var tenants = [
     environment: 'production'
   }
   {
-    name: 'tenant-beta' 
+    name: 'tenant-beta'
     repository: 'saas-tenant-beta'
     environment: 'production'
   }
@@ -384,12 +368,13 @@ var tenants = [
 module tenantCredentials '../main.bicep' = [for tenant in tenants: {
   name: '${tenant.name}-credential'
   params: {
-    applicationId: tenantApplications[tenant.name].outputs.resourceId
-    name: '${tenant.name}-deployment'
-    issuer: 'https://token.actions.githubusercontent.com'
-    subject: 'repo:enterprise/${tenant.repository}:environment:${tenant.environment}'
-    audiences: ['api://AzureADTokenExchange']
-    credentialDescription: 'Tenant-specific federated identity for ${tenant.name} SaaS deployment'
+    applicationDisplayName: 'SaaS-${tenant.name}'
+    applicationUniqueName: 'saas-${tenant.name}'
+    federatedCredentialName: '${tenant.name}-deployment'
+    federatedCredentialIssuer: 'https://token.actions.githubusercontent.com'
+    federatedCredentialSubject: 'repo:enterprise/${tenant.repository}:environment:${tenant.environment}'
+    federatedCredentialAudiences: ['api://AzureADTokenExchange']
+    federatedCredentialDescription: 'Tenant-specific federated identity for ${tenant.name}'
   }
 }]
 ```
@@ -397,7 +382,27 @@ module tenantCredentials '../main.bicep' = [for tenant in tenants: {
 ## 🔒 Security Best Practices
 
 ### 1. Subject Claim Specificity
-- **Use specific subject patterns** - avoid wildcards where possible
+- Use specific subject patterns (avoid `*` unless necessary for tags)
+- Isolate environments via separate credentials (branch vs environment subject forms)
+- Prefer one application per trust boundary to minimize blast radius
+- Keep audience list minimal (add only required values)
+- Review issuer correctness (typos cause silent auth failures)
+- Monitor credential usage with Azure AD sign-in logs
+
+## 🔄 Future Enhancements
+
+Planned improvements (accepting contributions):
+* Support supplying an existing application object id instead of creating a new one.
+* Array parameter to create multiple federated credentials in one deployment.
+* Optional verification / linting of subject pattern against known provider formats.
+
+## 🧪 Test File
+
+See `test/main.test.bicep` for scenario coverage; ensure parameters use new names (`applicationDisplayName`, `federatedCredentialIssuer`, etc.).
+
+---
+
+**Module Recreation Alignment Complete** – documentation now matches current `main.bicep` contract.
 - **Environment-based subjects** for production deployments
 - **Branch protection** with specific branch references
 
